@@ -1,0 +1,37 @@
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: clearml-quota
+  namespace: clearml
+spec:
+  hard:
+    requests.cpu: "3"
+    requests.memory: 6Gi
+    limits.cpu: "6"
+    limits.memory: 10Gi
+    pods: "20"
+    persistentvolumeclaims: "8"
+    requests.storage: 200Gi
+    services.nodeports: "3"
+    services.loadbalancers: "0"
+---
+apiVersion: v1
+kind: LimitRange
+metadata:
+  name: clearml-limits
+  namespace: clearml
+spec:
+  limits:
+    - type: Container
+      default:
+        cpu: 500m
+        memory: 512Mi
+      defaultRequest:
+        cpu: 50m
+        memory: 128Mi
+      max:
+        cpu: "2"
+        memory: 3Gi
+      min:
+        cpu: 10m
+        memory: 32Mi

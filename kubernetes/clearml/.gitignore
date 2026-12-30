@@ -1,0 +1,5 @@
+values-secret.yaml
+.admin-credentials
+charts/
+.render/
+.env

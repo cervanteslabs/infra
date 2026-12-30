@@ -1,0 +1,112 @@
+# Static PVs for ClearML. No dynamic provisioning: default SC local-path
+# would land on the node root FS (17G free). Databases on local /home
+# (node-local NVMe, not NFS with sync=disabled). Artifacts/backups on NFS.
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: clearml-mongodb-pv
+spec:
+  capacity:
+    storage: 15Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    namespace: clearml
+    name: clearml-mongodb-pvc
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: [${NODE_NAME}]}
+  hostPath:
+    path: ${DATA_ROOT}/mongodb
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: clearml-elasticsearch-pv
+spec:
+  capacity:
+    storage: 20Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    namespace: clearml
+    name: clearml-elastic-master-clearml-elastic-master-0
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: [${NODE_NAME}]}
+  hostPath:
+    path: ${DATA_ROOT}/elasticsearch
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: clearml-redis-pv
+spec:
+  capacity:
+    storage: 5Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    namespace: clearml
+    name: clearml-data-clearml-dragonfly-0
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: [${NODE_NAME}]}
+  hostPath:
+    path: ${DATA_ROOT}/redis
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: clearml-fileserver-pv
+spec:
+  capacity:
+    storage: 50Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    namespace: clearml
+    name: clearml-fileserver-pvc
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: [${NODE_NAME}]}
+  hostPath:
+    path: ${NFS_ROOT}/fileserver
+    type: Directory
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: clearml-backups-pv
+spec:
+  capacity:
+    storage: 60Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  storageClassName: manual
+  claimRef:
+    namespace: clearml
+    name: clearml-backups-pvc
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - {key: kubernetes.io/hostname, operator: In, values: [${NODE_NAME}]}
+  hostPath:
+    path: ${NFS_ROOT}/backups
+    type: Directory

@@ -1,0 +1,89 @@
+# Isolation for ns clearml.
+# - default deny ingress+egress
+# - DNS to kube-dns only
+# - intra-namespace allowed
+# - kubelet probes from node IP (NODE_NAME/NODE_IP from params.env)
+# - only webserver(8080)/apiserver(8008)/fileserver(8081) reachable from LAN
+#   and from tunnel ns (TUNNEL_NS, cloudflared pod, for future tunnel exposure)
+# - mongo (27017), elasticsearch (9200/9300), dragonfly (6379) never reachable
+#   from outside the namespace.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clearml-default-deny
+  namespace: clearml
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clearml-allow-dns
+  namespace: clearml
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clearml-allow-intra-namespace
+  namespace: clearml
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    - from:
+        - podSelector: {}
+  egress:
+    - to:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clearml-allow-node-probes
+  namespace: clearml
+spec:
+  podSelector: {}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: ${NODE_IP}/32
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: clearml-allow-app-ingress
+  namespace: clearml
+spec:
+  podSelector:
+    matchExpressions:
+      - {key: app.kubernetes.io/name, operator: In, values: [clearml]}
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: ${LAN_CIDR}
+        - ipBlock:
+            cidr: ${TAILNET_CIDR}   # tailnet (Tailscale)
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: ${TUNNEL_NS}
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 8008}
+        - {protocol: TCP, port: 8081}

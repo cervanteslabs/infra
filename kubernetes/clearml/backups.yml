@@ -1,0 +1,93 @@
+# Logical backups into NFS ${NFS_ROOT}/backups (PV clearml-backups-pv).
+# ES: native snapshots via SLM policy (scripts/es-snapshot-init.sh), not here.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: clearml-backup-mongodb
+  namespace: clearml
+spec:
+  schedule: "20 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/hostname: ${NODE_NAME}
+          securityContext:
+            runAsUser: 1001
+            runAsGroup: 0
+          containers:
+            - name: mongodump
+              image: docker.io/bitnamilegacy/mongodb:6.0.10-debian-11-r8
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -e
+                  ts=$(date +%Y%m%d-%H%M%S)
+                  mongodump --host=clearml-mongodb.clearml:27017 --archive=/backup/mongodb/clearml-$ts.archive.gz --gzip
+                  find /backup/mongodb -name 'clearml-*.archive.gz' -mtime +7 -delete
+                  ls -l /backup/mongodb | tail -n 3
+              resources:
+                requests: {cpu: 50m, memory: 128Mi}
+                limits: {cpu: 300m, memory: 512Mi}
+              volumeMounts:
+                - {name: backups, mountPath: /backup}
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: clearml-backups-pvc
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: clearml-backup-redis
+  namespace: clearml
+spec:
+  schedule: "15 2 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      template:
+        spec:
+          restartPolicy: Never
+          nodeSelector:
+            kubernetes.io/hostname: ${NODE_NAME}
+          containers:
+            - name: rdb-copy
+              image: docker.io/library/busybox:1.36.1
+              command:
+                - /bin/sh
+                - -c
+                - |
+                  set -e
+                  ts=$(date +%Y%m%d-%H%M%S)
+                  if ls /redisdata/*.dfs >/dev/null 2>&1; then
+                    tar czf /backup/redis/clearml-$ts.tar.gz -C /redisdata .
+                  else
+                    echo "no dfs snapshot yet (dragonfly snapshot_cron */15)"; exit 0
+                  fi
+                  find /backup/redis -name 'clearml-*.tar.gz' -mtime +7 -delete
+                  ls -l /backup/redis | tail -n 3
+              resources:
+                requests: {cpu: 20m, memory: 32Mi}
+                limits: {cpu: 100m, memory: 128Mi}
+              volumeMounts:
+                - {name: backups, mountPath: /backup}
+                - {name: redisdata, mountPath: /redisdata, readOnly: true}
+          volumes:
+            - name: backups
+              persistentVolumeClaim:
+                claimName: clearml-backups-pvc
+            - name: redisdata
+              hostPath:
+                path: ${DATA_ROOT}/redis
+                type: Directory

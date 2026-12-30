@@ -1,0 +1,129 @@
+# ClearML OSS 2.0 (chart clearml/clearml 7.15.0) - CervantesLabs
+# Secrets NOT here: see values-secret.yaml (gitignored, generated on host).
+global:
+  imageRegistry: docker.io
+
+clearml:
+  cookieName: clearml-token-k8s
+  cookieDomain: ""
+  clientConfigurationApiUrl: "http://${NODE_IP}:30036"
+  clientConfigurationFilesUrl: "http://${NODE_IP}:30037"
+
+apiserver:
+  enabled: true
+  replicaCount: 1
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE_NAME}
+  service:
+    type: NodePort
+    port: 8008
+    nodePort: 30036
+  processes:
+    count: 4
+    timeout: 24000
+  resources:
+    requests: {cpu: 200m, memory: 512Mi}
+    limits: {cpu: 1000m, memory: 1536Mi}
+  asyncdelete:
+    resources:
+      requests: {cpu: 50m, memory: 128Mi}
+      limits: {cpu: 200m, memory: 256Mi}
+
+fileserver:
+  enabled: true
+  replicaCount: 1
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE_NAME}
+  service:
+    type: NodePort
+    port: 8081
+    nodePort: 30037
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 300m, memory: 512Mi}
+  storage:
+    enabled: true
+    data:
+      existingPVC: clearml-fileserver-pvc
+
+webserver:
+  enabled: true
+  replicaCount: 1
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE_NAME}
+  service:
+    type: NodePort
+    port: 8080
+    nodePort: 30035
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 300m, memory: 512Mi}
+
+dragonfly:
+  enabled: true
+  replicaCount: 1
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE_NAME}
+  # native DFS snapshot every 15m into /data (PV ${DATA_ROOT}/redis)
+  extraArgs:
+    - "--snapshot_cron=*/15 * * * *"
+    - "--dbfilename=clearml"
+  storage:
+    enabled: true
+    storageClassName: manual
+    requests: 5Gi
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {cpu: 300m, memory: 512Mi}
+
+mongodb:
+  enabled: true
+  image:
+    repository: bitnamilegacy/mongodb
+    tag: 6.0.10-debian-11-r8
+  architecture: standalone
+  auth:
+    enabled: false
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE_NAME}
+  persistence:
+    enabled: true
+    existingClaim: clearml-mongodb-pvc
+  resources:
+    requests: {cpu: 100m, memory: 256Mi}
+    limits: {cpu: 500m, memory: 1Gi}
+
+mckMongodb:
+  enabled: false
+
+elasticsearch:
+  enabled: true
+  replicas: 1
+  nodeSelector:
+    kubernetes.io/hostname: ${NODE_NAME}
+  esJavaOpts: "-Xmx1g -Xms1g"
+  resources:
+    requests: {cpu: 200m, memory: 1Gi}
+    limits: {cpu: 1000m, memory: 2Gi}
+  persistence:
+    enabled: true
+  volumeClaimTemplate:
+    accessModes: ["ReadWriteOnce"]
+    storageClassName: manual
+    resources:
+      requests:
+        storage: 20Gi
+  extraVolumes:
+    - name: es-backup
+      hostPath:
+        path: ${NFS_ROOT}/backups/elasticsearch
+        type: Directory
+  extraVolumeMounts:
+    - name: es-backup
+      mountPath: /usr/share/elasticsearch/backup
+  esConfig:
+    elasticsearch.yml: |
+      xpack.security.enabled: false
+      path.repo: ["/usr/share/elasticsearch/backup"]
+      # host vm.max_map_count=65530 < 262144; avoid host-wide sysctl change
+      node.store.allow_mmap: false
