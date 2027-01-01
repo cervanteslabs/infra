@@ -32,6 +32,23 @@ No se mantienen un scheduler de Ventero ni un ejecutor Rust de respaldo.
 El canal mTLS de identidad e inventario no concede trabajo. Si ClearML falla,
 Ventero no anuncia un encolado sin confirmar y Maritornes no ejecuta por su cuenta.
 
+## Implementación verificada (2027-01-02)
+
+- Ventero `main` `0392114`: valida y encola en la cola del perfil, persiste la
+  intención de despacho y reconcilia tareas sin elegir worker. CI verde.
+- Maritornes `main` `2ba44a2`: supervisa `clearml-agent==4.0.19`, consentimiento
+  local, inventario/heartbeat mTLS y limpieza por label; sin scheduler ni
+  ejecutor Rust. CI verde.
+- Prueba física aislada (Israfel, GTX 1050, ClearML real): V-1187 y V-1188,
+  una tarea ClearML por intento, CUDA por UUID y resultado en GitHub/Ventero.
+- **Riesgos abiertos**: el contenedor gestionado por ClearML conserva red,
+  `clearml.conf` montado y rootfs escribible (solo el control CUDA directo se
+  validó con `--network=none --read-only`); ClearML OSS no aísla credenciales
+  por cola. No abre comunidad ni producción.
+- Trazabilidad: [Ventero #3](https://github.com/eduardez/Ventero/issues/3),
+  [Ventero #4](https://github.com/eduardez/Ventero/issues/4),
+  [Maritornes #8](https://github.com/eduardez/Maritornes/issues/8),
+  [Maritornes #9](https://github.com/eduardez/Maritornes/issues/9).
 ## mTLS de nodos: cabeceras verificadas y contingencia
 
 Validado en la documentación pública de Cloudflare

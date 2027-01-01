@@ -18,22 +18,23 @@ kubectl -n clearml get svc -o jsonpath='{range .items[*]}{.metadata.name}{"\t"}{
 | Bot Discord (solo lectura operativa en Ventero) | sesión OAuth2 Discord; MFA en operaciones privilegiadas | UI/API Ventero; nunca ClearML directo |
 | Investigador (miembro CervantesLabs) | Discord OAuth2 | Ventero: ver sus jobs, sin `LAUNCH_ADMIN` |
 | Admin Ventero | Discord OAuth2 + capacidad admin + MFA | Ventero: admisión, aprobación, dispatch, revocación de nodos |
-| Nodo contribuidor (Maritornes) | cert cliente mTLS (`nodes.<dominio>`) + huella en `node_credentials` | Solo `/api/v1/node/*` y `/api/v1/attempts/<id>/*` de sus intentos |
+| Nodo contribuidor (Maritornes) | cert cliente mTLS (`nodes.<dominio>`) + huella en `node_credentials` | `/api/v1/node/*` (heartbeat, inventario, reconciliación, renovación); sin claim/lease ni `/attempts/*` |
 | `cloudflared` (pod K8s) | token de túnel en Secret K8s | Solo ClusterIP de `clearml-webserver:8080`, `clearml-apiserver:8008`, `clearml-fileserver:8081` |
 | Access Service Token | `CF-Access-Client-Id`/`Secret` | Hostnames con política `non_identity`; desactivados por defecto |
-| Agente ClearML piloto (Israfel) | claves personales ClearML (legado) | Cola propia en ClearML; se retira al cerrar el piloto |
+| Agente ClearML supervisado por Maritornes | claves ClearML (`clearml.conf` 0600 del nodo) | Consume la cola aprobada en ClearML; en OSS comparte credenciales, riesgo de RBAC abierto (ADR-0012) |
+| Agente ClearML piloto legado (Israfel) | claves personales ClearML (`provision-gpu-worker.sh`, legado) | Cola propia en ClearML; no coexistir con el agente supervisado en la misma GPU |
 
 ## Recursos y quién alcanza qué
 
 | Recurso | Bot/Usuarios | Nodos Maritornes | Admin | Notas |
 |---|---|---|---|---|
 | ClearML Web (`clearml-app.<dominio>` :30035) | sí, con Access | **no** | sí | UI solo tras túnel; NodePort temporal en LAN |
-| ClearML API (`clearml-api.<dominio>` :30036) | sí, con Access | **no** (nunca) | sí | Escritura solo desde adaptadores de Ventero |
+| ClearML API (`clearml-api.<dominio>` :30036) | sí, con Access | nodo con agente ClearML (no desde código de la PR) | sí | Ventero crea/encola tareas y consulta estado; el agente consume la cola. OSS sin RBAC por cola: aislamiento pendiente |
 | ClearML Files (`clearml-files.<dominio>` :30037) | sí, con Access | **no** | sí | Artefactos v1 residen en PVC de ADAM |
 | PostgreSQL/ES/Mongo/Dragonfly de ClearML | **no** | **no** | **no** | NetworkPolicy default-deny; solo intra-namespace |
 | Ventero Web/API (`app.<dominio>`) | sí (sesión) | **no** (rechazado: sin cookie/capability) | sí | Fail-closed sin sesión → 401 |
 | Ventero API de nodos (`nodes.<dominio>/api/v1/node/*`) | **no** | sí, con cert válido y no revocado | no (no aplica) | mTLS + huella + revocación propia |
-| Ventero API de intentos (`nodes.<dominio>/api/v1/attempts/<id>/*`) | **no** | solo intentos propios (`worker_id`) | no | Test de autorización por recurso en PR04/PR07 |
+| Ventero API de intentos (`nodes.<dominio>/api/v1/attempts/<id>/*`) | **no** | **retirada** (sin claim/lease; tablas históricas solo auditoría) | no | El contrato vigente solo expone identidad, inventario y reconciliación en `/api/v1/node/*` |
 | Túnel Cloudflare / conector | **no** | **no** | sí (operación) | Egress allowlist a netblocks de Cloudflare y puertos de pods |
 | K3s API | **no** | **no** | sí (kubeconfig) | Sin acceso público; cloudflared sin API K8s |
 
