@@ -2,43 +2,35 @@
 
 ## Estado
 
-Aceptada, 2026-12-31. Ordena la ruta crítica PR00–PR07 del proyecto `Maritornes`
-(agente Rust) y `ventero` (cervantes-compute).
+Revisada el 2027-01-01. Sustituye la decisión de asignación del 2026-12-31.
+No autoriza abrir producción ni incorporar contribuidores.
 
 ## Contexto
 
-ClearML OSS 2.0 (namespace `clearml`, chart 7.15.0) se opera como tracking y
-ejecutor del piloto interno vía `ClearML Agent` en un host personal. No sirve
-como ejecutor comunitario:
-
-1. **Polling autónomo**: el `clearml-agent` sondea la cola y arranca trabajo
-   por sí mismo. No hay forma de que el servidor emita una oferta de un solo uso
-   con caducidad y ventana de confirmación antes de que el contenedor exista.
-2. **RBAC Enterprise**: la gestión por usuario/proyecto/cola con permisos
-   separados (credenciales por nodo con alcance acotado) es un privilegio
-   Enterprise del servidor; en OSS todos los agentes comparten credenciales
-   del servidor, así que un nodo podría leer o modificar tareas ajenas.
+La versión anterior limitaba ClearML al tracking. Ventero reservaba un worker
+antes del encolado y ofrecía trabajos por `claim` y `lease`. Maritornes
+arrancaba contenedores directamente. Dos autoridades podían asignar la misma
+GPU y discrepar tras perder una respuesta.
 
 ## Decisión
 
-- **Maritornes ejecuta** (agente Rust en el nodo del contribuidor: Podman
-  rootless + CDI por UUID de GPU, estado local SQLite, spool acotado).
-- **Ventero asigna** (admisión, reservas, oferta de intento con `generation` y
-  `lease`, revocación de credenciales, reconciliación).
-- **ClearML solo tracking** (exportación de métricas/artefactos por la API REST
-  existente desde Ventero; nunca ejecuta trabajo comunitario ni otorga
-  credenciales a nodos).
+- **ClearML** gestiona colas, orden y asignación a agentes. Una cola no es
+  evidencia de que un dispositivo haya ejecutado la tarea.
+- **Ventero** valida solicitud, rol, PR, SHA y artefacto aprobado. Conserva en
+  PostgreSQL la admisión, intención, identificador de tarea y entregas. Encola
+  en la cola del perfil validado sin elegir worker. Consulta el estado de la
+  tarea y publica el resultado en GitHub y Discord. Si pierde la confirmación,
+  debe reconciliar antes de repetir una operación con efectos externos.
+- **Maritornes** instala y configura una versión fija de ClearML Agent y lo
+  supervisa como subproceso. El consentimiento es local y revocable. El nodo
+  controla horarios, límites y exclusividad por UUID, y no acepta trabajo si
+  no puede aplicar el aislamiento. El agente de ClearML ejecuta el trabajo.
 
-Detalle de la especificación (diseño v1): ciclo completo de entrenamiento —
-desconexión forzada, recuperación, publicación de métricas y liberación de GPU.
+## Alternativas descartadas
 
-## Reversión
-
-Solo si una prueba independiente demuestra que ClearML puede restringir por
-intento (oferta de un solo uso, sin sondeo autónomo), por cola (credencial
-acotada a una cola concreta) y por artefactos (acceso por tarea sin exponer
-otras) en OSS. Hasta esa prueba, el `clearml-agent` comunitario queda
-descartado.
+No se mantienen un scheduler de Ventero ni un ejecutor Rust de respaldo.
+El canal mTLS de identidad e inventario no concede trabajo. Si ClearML falla,
+Ventero no anuncia un encolado sin confirmar y Maritornes no ejecuta por su cuenta.
 
 ## mTLS de nodos: cabeceras verificadas y contingencia
 
@@ -98,8 +90,24 @@ misma cabecera `Client-Cert`, misma tabla `node_credentials`, mismo runbook.
 - Manifiestos (Helm chart `cervantes-compute`, Ingress/Route del host `nodes.`,
   reglas WAF/transform y ingress nginx de contingencia) se entregan como
   artefactos del repositorio; **no se aplican** sin autorización expresa.
-- El piloto legado de ClearML en Israfel (`provision-gpu-worker.sh`) permanece
-  intacto para pruebas internas de lectura; nunca ambos modos a la vez sobre el
-  mismo dispositivo.
-- PR08 (Discord) y PR09 (piloto de 2 contribuidores) quedan fuera de esta
-  ruta; el lanzamiento es administrativo desde Ventero y etiquetado como prueba.
+- El daemon del piloto (`provision-gpu-worker.sh`) y el agente hijo de
+  Maritornes no pueden coexistir en la misma GPU. La reversión empieza por
+  cerrar admisiones, reconciliar tareas y detener el hijo antes de cambiar de versión.
+
+## Implicaciones operativas
+
+ClearML Agent sondea la cola sin una oferta previa de Ventero. Una cola por sí
+sola no restringe credenciales. ClearML OSS 2.0 no ofrece las garantías de RBAC
+por cola del producto Enterprise. No distribuir credenciales comunes ni
+exponerlas al código de una PR. Antes de abrir la comunidad se debe demostrar
+que un nodo no puede acceder a otras tareas o artefactos, que solo entran
+imágenes revisadas por digest y que los límites y la retirada del consentimiento
+se respetan incluso sin conexión. Hasta entonces, solo laboratorio aislado.
+
+## Condiciones de revisión
+
+Exigir una PR real, un único intento en ClearML, el UUID observado dentro del
+contenedor, CUDA, parada y recuperación sin duplicados y resultado visible en
+Ventero. Verificar por separado las entregas. Una ejecución directa en Podman
+no acredita el recorrido. Seguimiento: [Ventero #4](https://github.com/eduardez/Ventero/issues/4)
+y [Maritornes #11](https://github.com/eduardez/Maritornes/issues/11).
