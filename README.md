@@ -2,6 +2,14 @@
 
 Infraestructura como código: Kubernetes/Helm y Terraform para servicios de CervantesLabs.
 
+## Empieza aquí
+
+- Entender la arquitectura: [`docs/architecture.md`](docs/architecture.md).
+- Desplegar con autorización: [`DEPLOYMENT.md`](DEPLOYMENT.md).
+- Operar y recuperar: [`docs/operations.md`](docs/operations.md).
+- Buscar cualquier documento: [`docs/README.md`](docs/README.md).
+- Verificar cambios sin red: `make validate-local`.
+
 ## Contenido
 
 - [`kubernetes/clearml/`](kubernetes/clearml/README.md) — despliegue ClearML OSS 2.0 en clúster K3s (chart 7.15.0).

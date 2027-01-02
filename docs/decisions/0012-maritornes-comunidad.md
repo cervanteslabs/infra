@@ -39,12 +39,14 @@ Ventero no anuncia un encolado sin confirmar y Maritornes no ejecuta por su cuen
 - Maritornes `main` `2ba44a2`: supervisa `clearml-agent==4.0.19`, consentimiento
   local, inventario/heartbeat mTLS y limpieza por label; sin scheduler ni
   ejecutor Rust. CI verde.
-- Prueba física aislada (Israfel, GTX 1050, ClearML real): V-1187 y V-1188,
+- Prueba física aislada (nodo GPU de laboratorio, ClearML real): V-1187 y V-1188,
   una tarea ClearML por intento, CUDA por UUID y resultado en GitHub/Ventero.
 - **Riesgos abiertos**: el contenedor gestionado por ClearML conserva red,
   `clearml.conf` montado y rootfs escribible (solo el control CUDA directo se
   validó con `--network=none --read-only`); ClearML OSS no aísla credenciales
-  por cola. No abre comunidad ni producción.
+  ni artefactos entre colas. El RBAC de investigadores se gestiona en Discord y
+  Ventero; este riesgo es de aislamiento técnico de ClearML. El alcance sigue
+  siendo laboratorio aislado hasta validar ese aislamiento.
 - Trazabilidad: [Ventero #3](https://github.com/eduardez/Ventero/issues/3),
   [Ventero #4](https://github.com/eduardez/Ventero/issues/4),
   [Maritornes #8](https://github.com/eduardez/Maritornes/issues/8),
@@ -96,7 +98,7 @@ CA interna de Ventero.
 ### Contingencia activada
 
 Si la cuenta de CervantesLabs no es Enterprise (BYOCA no disponible), se
-termina mTLS en el propio origin: ingress nginx dedicado en ADAM con
+termina mTLS en el propio origin: ingress nginx dedicado en el clúster K3s con
 `ssl_client_certificate /etc/nginx/node-ca/ca.crt`
 (`ssl_verify_client on`, TLS extremo a extremo) y el mismo middleware de Ventero
 (`requireNodeCert`: huella + revocación). El contrato de aplicación no cambia:
@@ -116,10 +118,11 @@ misma cabecera `Client-Cert`, misma tabla `node_credentials`, mismo runbook.
 ClearML Agent sondea la cola sin una oferta previa de Ventero. Una cola por sí
 sola no restringe credenciales. ClearML OSS 2.0 no ofrece las garantías de RBAC
 por cola del producto Enterprise. No distribuir credenciales comunes ni
-exponerlas al código de una PR. Antes de abrir la comunidad se debe demostrar
-que un nodo no puede acceder a otras tareas o artefactos, que solo entran
-imágenes revisadas por digest y que los límites y la retirada del consentimiento
-se respetan incluso sin conexión. Hasta entonces, solo laboratorio aislado.
+exponerlas al código de una PR. Para ejecutar en nodos no confiables se debe
+demostrar que un nodo no puede acceder a otras tareas o artefactos, que solo
+entran imágenes revisadas por digest y que los límites y la retirada del
+consentimiento se respetan incluso sin conexión. Hasta entonces, solo
+laboratorio aislado.
 
 ## Condiciones de revisión
 
