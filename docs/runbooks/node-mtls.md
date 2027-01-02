@@ -6,8 +6,9 @@ Nada se aplica a ADAM ni a Cloudflare sin autorización expresa del responsable.
 
 ## Arquitectura
 
-- Host dedicado `nodes.<dominio>` solo para `/api/v1/enroll/**`, `/api/v1/node/**`
-  y `/api/v1/attempts/**`. El panel web sigue en su host actual.
+- Host dedicado `nodes.<dominio>` solo para `/api/v1/enroll/**` y
+  `/api/v1/node/**`. El contrato vigente no tiene claim/lease ni
+  `/api/v1/attempts/**`; el panel web sigue en su host actual.
 - Cloudflare termina mTLS usando la CA interna de nodos y exige certificado
   verificado; pasa a Ventero la cabecera RFC 9440 `Client-Cert` (y
   `Cf-Client-Cert-Sha256` como respaldo).
@@ -62,6 +63,7 @@ curl --cert node.crt --key key.pem --cacert ca.crt \
 psql "$DATABASE_URL" -c "UPDATE node_credentials SET revoked_at=now() WHERE cert_fingerprint='<fp>';"
 curl --cert node.crt --key key.pem ...   # -> 403 node certificate revoked
 # Huella desconocida / sin cert -> 401; cert de otro nodo -> 403 (y sin acceso a filas ajenas).
+# La identidad/inventario es local al nodo; no concede trabajo ni tareas ClearML.
 ```
 
 ## Prueba de suplantación
